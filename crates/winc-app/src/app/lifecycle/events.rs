@@ -490,6 +490,7 @@ impl App {
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
             UserEvent::Searched => self.poll_global(),
             UserEvent::Definitions => self.poll_definitions(),
+            UserEvent::LspCompletion => self.lsp_events(),
             UserEvent::FilesChanged => self.files_changed(),
             UserEvent::GitQuestion => self.poll_git_questions(),
             UserEvent::RemoteQuestion => self.poll_remote_questions(),
@@ -674,6 +675,8 @@ impl App {
     pub(crate) fn tick(&mut self) -> Option<Instant> {
         let now = Instant::now();
         self.track_navigation();
+        // 不经 `run` 的编辑路径（Vim 层、格式化等）在这里补发增量。
+        self.lsp_sync_all();
 
         if self.status.until.is_some_and(|t| now >= t) {
             self.status.message = None;

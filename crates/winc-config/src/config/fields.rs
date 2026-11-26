@@ -75,6 +75,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("remote", REMOTE),
     ("keyboard", KEYBOARD),
     ("format", FORMAT),
+    ("lsp", LSP),
 ];
 
 /// 顶层的单值设置，写在各节之后。
@@ -965,6 +966,234 @@ pub(super) const FORMAT: &[Field] = &[
         write: |config| commands_json(&config.fix_commands),
     },
 ];
+
+/// `lsp` 一节：语言服务器（LSP）补全的设置。
+///
+/// 语言可以写 id 或状态栏上显示的名字（如 `rust`、`Rust`），统一存成 id。核心逻辑不写死
+/// 任何语言：负责哪些语言、如何启动，全部来自 `servers`。
+pub(super) const LSP: &[Field] = &[
+    bool_field!("enabled", lsp_enabled),
+    Field {
+        key: "maxFileSize",
+        read: |config, value, name, problems| {
+            let label = t!("config-label-lsp-max-file-size");
+            config.lsp_max_file_size =
+                read_number(value, name, 1.0..=1024.0, label, problems).map(|mb| mb.round() as u64);
+        },
+        write: |config| config.lsp_max_file_size.map(|mb| number(mb as f32)),
+    },
+    Field {
+        key: "timeoutMs",
+        read: |config, value, name, problems| {
+            let label = t!("config-label-lsp-timeout");
+            config.lsp_timeout_ms = read_number(value, name, 1.0..=60_000.0, label, problems)
+                .map(|ms| ms.round() as u64);
+        },
+        write: |config| config.lsp_timeout_ms.map(|ms| number(ms as f32)),
+    },
+    Field {
+        key: "servers",
+        read: |config, value, name, problems| {
+            read_lsp_servers(value, name, &mut config.lsp_servers, problems)
+        },
+        write: |config| lsp_servers_json(&config.lsp_servers),
+    },
+];
+
+/// 服务器一条配置中认识的键；其余键报告后忽略。
+const LSP_SERVER_KEYS: &[&str] = &[
+    "name",
+    "languages",
+    "extensions",
+    "command",
+    "args",
+    "env",
+    "initializationOptions",
+    "triggerCharacters",
+    "maxFileSize",
+];
+
+/// 把 `lsp.servers` 读入 `out`，无法理解的地方记入 `problems`。
+fn read_lsp_servers(
+    value: &Json,
+    name: &str,
+    out: &mut Vec<LspServer>,
+    problems: &mut Vec<String>,
+) {
+    let Some(items) = value.as_array() else {
+        problems.push(t!("config-not-array", name = name));
+        return;
+    };
+    out.clear();
+    for (index, item) in items.iter().enumerate() {
+        let Some(map) = item.as_object() else {
+            problems.push(t!(
+                "config-lsp-server-not-object",
+                name = name,
+                index = index + 1
+            ));
+            continue;
+        };
+        let field = |key: &str| format!("{name}.{index}.{key}");
+        let command = map
+            .get("command")
+            .and_then(Json::as_str)
+            .map(str::trim)
+            .unwrap_or_default();
+        if command.is_empty() {
+            let name = field("command");
+            problems.push(t!("config-lsp-command-required", name = &name));
+            continue;
+        }
+        let mut server = LspServer {
+            command: command.to_owned(),
+            ..LspServer::default()
+        };
+        server.name = map
+            .get("name")
+            .and_then(Json::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(command)
+            .to_owned();
+        read_string_list(
+            map.get("languages"),
+            &field("languages"),
+            &mut server.languages,
+            problems,
+        );
+        // 语言 id 统一成 `winc_syntax` 的写法；不认识的报告后忽略。
+        server.languages = server
+            .languages
+            .iter()
+            .filter_map(|language| language_id(language, &field("languages"), problems))
+            .collect();
+        read_string_list(
+            map.get("extensions"),
+            &field("extensions"),
+            &mut server.extensions,
+            problems,
+        );
+        // 扩展名去掉开头的点和大小写差异（`.RS` 与 `rs` 相同）。
+        server.extensions = server
+            .extensions
+            .iter()
+            .map(|ext| ext.trim_start_matches('.').to_ascii_lowercase())
+            .filter(|ext| !ext.is_empty())
+            .collect();
+        read_string_list(map.get("args"), &field("args"), &mut server.args, problems);
+        read_string_list(
+            map.get("triggerCharacters"),
+            &field("triggerCharacters"),
+            &mut server.trigger_characters,
+            problems,
+        );
+        if let Some(env) = map.get("env") {
+            match env.as_object() {
+                Some(values) => {
+                    for (key, value) in values {
+                        match value.as_str() {
+                            Some(value) => {
+                                server.env.insert(key.clone(), value.to_owned());
+                            }
+                            None => problems
+                                .push(t!("config-not-string", name = field(&format!("env.{key}")))),
+                        }
+                    }
+                }
+                None => problems.push(t!("config-not-object", name = field("env"))),
+            }
+        }
+        server.initialization_options = map.get("initializationOptions").cloned();
+        if let Some(limit) = map.get("maxFileSize") {
+            let label = t!("config-label-lsp-max-file-size");
+            server.max_file_size =
+                read_number(limit, &field("maxFileSize"), 1.0..=1024.0, label, problems)
+                    .map(|mb| mb.round() as u64);
+        }
+        for key in map.keys() {
+            if !LSP_SERVER_KEYS.contains(&key.as_str()) {
+                problems.push(t!("config-unknown-key", key = field(key)));
+            }
+        }
+        out.push(server);
+    }
+}
+
+/// 读取字符串数组设置，类型不符时向 `problems` 记录问题。
+fn read_string_list(
+    value: Option<&Json>,
+    name: &str,
+    out: &mut Vec<String>,
+    problems: &mut Vec<String>,
+) {
+    let Some(value) = value else {
+        return;
+    };
+    let Some(items) = value.as_array() else {
+        problems.push(t!("config-lsp-not-strings", name = name));
+        return;
+    };
+    for item in items {
+        match item.as_str() {
+            Some(text) => out.push(text.to_owned()),
+            None => problems.push(t!("config-lsp-not-strings", name = name)),
+        }
+    }
+}
+
+/// 把服务器列表写成 JSON 数组；没有服务器时返回 `None`，不写出。
+fn lsp_servers_json(servers: &[LspServer]) -> Option<Json> {
+    (!servers.is_empty()).then(|| {
+        Json::Array(
+            servers
+                .iter()
+                .map(|server| {
+                    let strings = |items: &Vec<String>| {
+                        Json::Array(items.iter().cloned().map(Json::String).collect())
+                    };
+                    let mut map: BTreeMap<String, Json> = BTreeMap::new();
+                    map.insert("name".to_owned(), Json::String(server.name.clone()));
+                    if !server.languages.is_empty() {
+                        map.insert("languages".to_owned(), strings(&server.languages));
+                    }
+                    if !server.extensions.is_empty() {
+                        map.insert("extensions".to_owned(), strings(&server.extensions));
+                    }
+                    map.insert("command".to_owned(), Json::String(server.command.clone()));
+                    if !server.args.is_empty() {
+                        map.insert("args".to_owned(), strings(&server.args));
+                    }
+                    if !server.env.is_empty() {
+                        map.insert(
+                            "env".to_owned(),
+                            Json::Object(
+                                server
+                                    .env
+                                    .iter()
+                                    .map(|(k, v)| (k.clone(), Json::String(v.clone())))
+                                    .collect(),
+                            ),
+                        );
+                    }
+                    if let Some(options) = &server.initialization_options {
+                        map.insert("initializationOptions".to_owned(), options.clone());
+                    }
+                    if !server.trigger_characters.is_empty() {
+                        map.insert(
+                            "triggerCharacters".to_owned(),
+                            strings(&server.trigger_characters),
+                        );
+                    }
+                    if let Some(mb) = server.max_file_size {
+                        map.insert("maxFileSize".to_owned(), number(mb as f32));
+                    }
+                    Json::Object(map)
+                })
+                .collect(),
+        )
+    })
+}
 
 /// 在 `fields` 中找键名为 `key` 的一项。
 pub(super) fn find<'a>(fields: &'a [Field], key: &str) -> Option<&'a Field> {

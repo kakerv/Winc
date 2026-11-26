@@ -659,6 +659,7 @@ impl App {
         if !self.vim_applies() {
             return false;
         }
+        let before = self.editor.active().map(|doc| (doc.id, doc.revision));
         let Some(mut state) = self.vim.take() else {
             return false;
         };
@@ -671,12 +672,41 @@ impl App {
         };
         if claimed {
             self.vim_after(lines, messages, deferred);
+            self.vim_lsp_after(before, key);
         }
         if let Some(prompt) = prompt {
             self.vim_open_prompt(prompt);
         }
         self.vim_await_mapping();
         claimed
+    }
+
+    /// Vim 层编辑之后：把文本变化交给语言服务器；插入模式输入字符时请求补全。
+    ///
+    /// Vim 层的编辑直接落在文档上（不经 [`App::run`](crate::app::App::run)），同步和触发在
+    /// 这里补上。
+    fn vim_lsp_after(
+        &mut self,
+        before: Option<(winc_editor::DocumentId, u64)>,
+        key: winc_vim::Key,
+    ) {
+        let Some(doc) = self.editor.active() else {
+            return;
+        };
+        let (id, revision) = (doc.id, doc.revision);
+        if before.is_none_or(|before| before == (id, revision)) {
+            return;
+        }
+        let typed = match key.code() {
+            winc_vim::Code::Char(c) if !c.is_control() => Some(c),
+            _ => None,
+        };
+        self.lsp_sync(id);
+        if let Some(typed) = typed
+            && self.completion_trigger(typed)
+        {
+            self.request_completion(Some(typed));
+        }
     }
 
     /// 输入条按下回车：以 `text` 为命令行或查找的模式，执行等待中的命令。

@@ -7,6 +7,7 @@ use super::*;
 
 pub(super) mod bookmarks;
 pub(crate) mod clipboard;
+pub(crate) mod completion;
 pub(super) mod conflict;
 pub(super) mod cursors;
 pub(crate) mod definition;

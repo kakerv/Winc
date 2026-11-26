@@ -4,6 +4,7 @@
 
 mod area;
 mod caret;
+pub(super) mod completion;
 mod glyphs;
 mod hex;
 pub(super) mod hint;

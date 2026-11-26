@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod completion;
 mod control_keys;
 pub(super) mod cursors;
 pub(super) mod editing;

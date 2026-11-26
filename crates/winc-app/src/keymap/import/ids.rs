@@ -19,6 +19,11 @@ const IDS: &[(Action, &[&str], &[&str])] = &[
         &["editor.action.revealDefinition"],
     ),
     (
+        ShowCompletions,
+        &["CodeCompletion"],
+        &["editor.action.triggerSuggest"],
+    ),
+    (
         FindReferences,
         &["FindUsages", "ShowUsages"],
         &[

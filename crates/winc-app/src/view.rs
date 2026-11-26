@@ -217,6 +217,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_notices(app, frame);
 
     suggest::draw_suggest(app, frame);
+    editor::completion::draw_completion(app, frame);
     draw_tree_drag(app, frame);
     draw_tab_drag(app, frame);
 

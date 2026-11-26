@@ -566,6 +566,9 @@ pub struct Document {
     /// 最近的若干次改动：（改动后的版本号，第一处改动所在的行），供
     /// `Document::unchanged_lines_since` 判断哪些行没有变。
     edits: std::collections::VecDeque<(u64, usize)>,
+    /// 自上次读取以来文本的全部修改，按应用顺序排列，供语言服务器同步；见
+    /// [`Document::take_changes`]。
+    sync_changes: Vec<winc_core::Change>,
     /// 文档的文本：`rope`，或按需读取磁盘的大文件。
     pub(crate) text: Content,
     /// 最近一次读写时磁盘文件的修改时间。
@@ -664,6 +667,7 @@ impl Document {
             windows: Mutex::new(Vec::new()),
             whole: WholeLines::default(),
             edits: std::collections::VecDeque::new(),
+            sync_changes: Vec::new(),
             text,
             disk_mtime: None,
             disk_len: 0,
@@ -942,6 +946,19 @@ impl Document {
     /// 返回文档的文本。
     pub fn text(&self) -> &Content {
         &self.text
+    }
+
+    /// 返回自上次调用以来文本的全部修改（按应用顺序，起点是各处修改生效后的 `char` 偏移），
+    /// 并清空记录。
+    ///
+    /// 语言服务器等外部读者据此发送增量同步；撤销、重做产生的修改同样会记录。
+    pub fn take_changes(&mut self) -> Vec<winc_core::Change> {
+        std::mem::take(&mut self.sync_changes)
+    }
+
+    /// 记录撤销或重做实际产生的修改，供 [`Self::take_changes`]。
+    pub(crate) fn note_sync_changes(&mut self, changes: &[winc_core::Change]) {
+        self.sync_changes.extend_from_slice(changes);
     }
 
     /// 是否按大文件方式打开（原文留在磁盘上）。
@@ -1261,6 +1278,8 @@ impl Document {
             marks: &mut self.marks,
             parked: &mut self.parked,
         });
+        self.sync_changes
+            .extend(transaction.changes.iter().cloned());
         self.selection = transaction.after.clamped(self.text.end_pos());
         let extra = transaction.extra_after.clone();
 

@@ -19,6 +19,8 @@ pub enum Action {
     GoToSymbol,
     GoToLine,
     GoToDefinition,
+    /// 手动请求方法补全（语言服务器）。
+    ShowCompletions,
     OpenLink,
     FindReferences,
     GoBack,
@@ -423,6 +425,7 @@ impl Action {
             GoToSymbol => t!("cmd-go-to-symbol"),
             GoToLine => t!("cmd-go-to-line"),
             GoToDefinition => t!("cmd-go-to-definition"),
+            ShowCompletions => t!("cmd-show-completions"),
             OpenLink => t!("cmd-open-link"),
             FindReferences => t!("cmd-find-references"),
             GoBack => t!("cmd-go-back"),
@@ -733,6 +736,7 @@ impl Action {
             | GoToSymbol
             | GoToLine
             | GoToDefinition
+            | ShowCompletions
             | OpenLink
             | FindReferences
             | GoBack

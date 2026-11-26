@@ -100,6 +100,10 @@ impl App {
             GoToSymbol => self.open_symbols(),
             GoToLine => self.open_goto(),
             GoToDefinition => self.go_to_definition(),
+            ShowCompletions => {
+                self.focus = Focus::Editor;
+                self.request_completion(None);
+            }
             OpenLink => self.open_caret_link(),
             FindReferences => self.find_references(),
             GoBack => self.navigate_history(false),

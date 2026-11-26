@@ -299,6 +299,7 @@ pub(super) const IDEA: &[PresetRow] = &[
     row(GoToSymbol, Global, &["cmd+f12"], &["ctrl+f12"]),
     row(GoToLine, Global, &["cmd+l"], &["ctrl+g"]),
     row(GoToDefinition, Editor, &["cmd+b"], &["ctrl+b"]),
+    row(ShowCompletions, Editor, &["ctrl+space"], &["ctrl+space"]),
     row(FindReferences, Editor, &["alt+f7"], &["alt+f7"]),
     row(
         GoBack,

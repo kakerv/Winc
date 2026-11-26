@@ -15,6 +15,7 @@ homepage = "https://winc.si"
 winc-config = { path = "crates/winc-config" }
 winc-core = { path = "crates/winc-core" }
 winc-emoji = { path = "crates/winc-emoji" }
+winc-lsp = { path = "crates/winc-lsp" }
 winc-syntax = { path = "crates/winc-syntax" }
 winc-render = { path = "crates/winc-render" }
 winc-editor = { path = "crates/winc-editor" }

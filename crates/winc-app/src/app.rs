@@ -211,6 +211,8 @@ pub enum UserEvent {
     FormatterReady,
     /// 后台查找定义有新进展。
     Definitions,
+    /// 语言服务器返回了补全结果、详情或错误。
+    LspCompletion,
     /// 已打开目录中有文件被外部修改。
     FilesChanged,
     /// 后台读到一段标准输入（`winc -`）。
@@ -1031,6 +1033,10 @@ pub struct App {
 
     /// 保存时格式化和修复的状态。
     pub format: FormatState,
+    /// 语言服务器（LSP）的进程池；补全用，会话在第一次需要时启动。
+    pub(crate) lsp: winc_lsp::Host,
+    /// 方法补全的候选列表与请求状态。
+    pub(crate) completion: editor::completion::Completions,
     /// Git 模块：仓库状态、文件树装饰，以及提交、日志、追溯、分支、合并各视图的状态。
     ///
     /// 模块关闭时为空。

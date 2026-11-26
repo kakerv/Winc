@@ -295,6 +295,40 @@ pub struct Config {
     ///
     /// 没写的语言自动选择工具。
     pub fix_commands: BTreeMap<String, String>,
+    /// 是否启用语言服务器（LSP）补全，默认为启用；没有配置任何服务器时不起作用。
+    pub lsp_enabled: Option<bool>,
+    /// 启用补全的文件大小上限（MiB），默认为 4：更大的文件不启动语言服务器，
+    /// 大文件的打开与编辑不受影响。
+    pub lsp_max_file_size: Option<u64>,
+    /// 单次补全请求的等待时长（毫秒），默认为 200；超时后收起本次补全，绝不阻塞输入。
+    pub lsp_timeout_ms: Option<u64>,
+    /// 语言服务器的配置。
+    pub lsp_servers: Vec<LspServer>,
+}
+
+/// 一台语言服务器的配置（`lsp.servers` 的一项）。
+///
+/// 编辑器的核心逻辑不写死任何语言：负责哪些语言、如何启动、触发字符是什么，全部来自这里。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LspServer {
+    /// 子进程使用的名字，默认为命令名。
+    pub name: String,
+    /// 负责的语言 id（如 `rust`、`python`），可以多个。
+    pub languages: Vec<String>,
+    /// 另外按文件扩展名（不含点、小写）负责的文件，与 [`Self::languages`] 是「或」的关系。
+    pub extensions: Vec<String>,
+    /// 启动的命令：在 `PATH` 中查找，或写绝对路径。
+    pub command: String,
+    /// 传给命令的参数。
+    pub args: Vec<String>,
+    /// 额外设置的环境变量。
+    pub env: BTreeMap<String, String>,
+    /// `initialize` 请求里的 `initializationOptions`。
+    pub initialization_options: Option<Json>,
+    /// 触发补全的字符：输入这些字符后自动请求补全（如 `.`、`::` 的第一个字符）。
+    pub trigger_characters: Vec<String>,
+    /// 这台服务器处理的最大文件大小（MiB）；没写时用 [`Config::lsp_max_file_size`]。
+    pub max_file_size: Option<u64>,
 }
 
 /// 终端里哪一边的 ⌥ 当 Meta 用；另一边仍然输入 `å`、`∑` 这类字符。

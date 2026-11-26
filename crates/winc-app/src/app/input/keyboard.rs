@@ -113,6 +113,10 @@ impl App {
         if self.diagram_view_key(&event.logical_key, &base, cmd) {
             return;
         }
+        // 方法补全列表开着时，选择、插入和收起列表的键先给它。
+        if self.completion_key(&event.logical_key) {
+            return;
+        }
         // 链接地址的补全列表开着时，选择、写入和关掉列表的键先给它。
         if self.suggest_key(&event.logical_key) {
             return;

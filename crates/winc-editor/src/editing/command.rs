@@ -342,8 +342,10 @@ impl Document {
             selection,
             extra,
             first,
+            changes,
         }) = result
         {
+            self.note_sync_changes(&changes);
             self.after_change(first);
             self.redetect_line_ending();
             self.selection = selection.clamped(self.text.end_pos());

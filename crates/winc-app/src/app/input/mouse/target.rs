@@ -245,6 +245,7 @@ impl App {
             Target::Browser => Hover::Browser,
             Target::MarkdownLink(link) => Hover::MarkdownLink(link),
             Target::Suggest(row) => Hover::Suggest(row),
+            Target::Completion(_) => Hover::None,
             Target::SelectionTool(tool) => Hover::SelectionTool(tool),
             Target::MarkdownToc(target) => Hover::MarkdownToc(target),
             Target::MarkdownText(Some(link)) => Hover::MarkdownLinkText(link),
@@ -306,6 +307,12 @@ impl App {
         }
         if let Some(control) = self.window_control_at(x, y) {
             return Target::WindowControl(control);
+        }
+        // 方法补全列表浮在文字上。
+        if let Some(card) = self.hits.completion_card
+            && card.contains(x, y)
+        {
+            return hit(&self.hits.completion, x, y).map_or(Target::Blocked, Target::Completion);
         }
         // 链接地址的补全列表浮在文字上。
         if let Some(card) = self.hits.suggest_card
@@ -1098,6 +1105,8 @@ pub(super) enum Target {
     MarkdownLink(usize),
     /// 链接地址补全列表的一行，参数为行号。
     Suggest(usize),
+    /// 方法补全列表的一行，参数为候选下标。
+    Completion(usize),
     /// 格式工具栏中的按钮。
     SelectionTool(crate::app::preview::markdown::toolbar::Tool),
     MarkdownToc(crate::app::preview::markdown::TocTarget),

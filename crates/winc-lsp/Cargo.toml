@@ -1,0 +1,30 @@
+[package]
+name = "winc-lsp"
+description = "语言服务器协议（LSP）客户端：帧编解码、子进程生命周期、文档同步与方法补全。无 GUI 依赖。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+winc-config.workspace = true
+winc-i18n.workspace = true
+ropey.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# 关闭会话时连同语言服务器启动的子进程一起终止（`kill(-pid)`）。
+libc.workspace = true
+
+[features]
+# 构建测试用的假语言服务器（`tests/session.rs` 端到端测试需要）。
+test-server = []
+
+[[bin]]
+name = "winc-lsp-fake-server"
+path = "src/bin/fake_server.rs"
+required-features = ["test-server"]
+
+[lints]
+workspace = true

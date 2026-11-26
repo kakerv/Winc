@@ -494,6 +494,9 @@ impl App {
             self.forget_git_document(doc.id, doc.path.as_deref());
             self.preview.markdown.forget(doc.id);
             self.preview.latex.forget(doc.id);
+            // 语言服务器不再持有这份文档。
+            self.lsp_forget_document(doc.id);
+            self.lsp_close(Self::lsp_uri(&doc));
         }
         self.bars.search.current = None;
         self.check_waiting();

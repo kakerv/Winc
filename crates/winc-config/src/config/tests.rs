@@ -437,6 +437,20 @@ fn round_trips_through_json() {
         )]),
         fix_on_save: Some(true),
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
+        lsp_enabled: Some(true),
+        lsp_max_file_size: Some(8),
+        lsp_timeout_ms: Some(200),
+        lsp_servers: vec![LspServer {
+            name: "rust-analyzer".to_string(),
+            languages: vec!["rust".to_string()],
+            extensions: vec!["rs".to_string()],
+            command: "rust-analyzer".to_string(),
+            args: vec!["--no-log-buffering".to_string()],
+            env: BTreeMap::from([("RA_LOG".to_string(), "warn".to_string())]),
+            initialization_options: Some(crate::Json::parse(r#"{"checkOnSave":false}"#).unwrap()),
+            trigger_characters: vec![".".to_string(), ":".to_string()],
+            max_file_size: Some(2),
+        }],
     };
 
     let (parsed, problems) = Config::parse(&config.to_json());
@@ -862,4 +876,60 @@ fn a_setting_can_be_checked_and_unset_by_name() {
     let mut same = config.clone();
     same.unset("editor.wordWrap");
     assert_eq!(same, config);
+}
+
+#[test]
+fn lsp_section_reads_servers_and_reports_problems() {
+    let text = r#"{
+        "lsp": {
+            "enabled": false,
+            "maxFileSize": 8,
+            "timeoutMs": 300,
+            "servers": [
+                {
+                    "name": "rust-analyzer",
+                    "languages": ["Rust"],
+                    "extensions": [".RS"],
+                    "command": "rust-analyzer",
+                    "args": ["--no-log-buffering"],
+                    "env": {"RA_LOG": "warn"},
+                    "initializationOptions": {"checkOnSave": false},
+                    "triggerCharacters": [".", ":"],
+                    "maxFileSize": 2
+                },
+                {"name": "no-command"},
+                {"command": "clangd", "languages": ["c"], "unknown": true}
+            ]
+        }
+    }"#;
+    let (config, problems) = Config::parse(text);
+    assert_eq!(
+        (
+            config.lsp_enabled,
+            config.lsp_max_file_size,
+            config.lsp_timeout_ms
+        ),
+        (Some(false), Some(8), Some(300))
+    );
+    let servers = &config.lsp_servers;
+    // 没有命令的一项丢弃；其余两项生效。
+    assert_eq!(servers.len(), 2);
+    assert_eq!(servers[0].name, "rust-analyzer");
+    // 语言 id 统一成 `winc_syntax` 的写法，扩展名去掉点、转小写。
+    assert_eq!(servers[0].languages, ["rust"]);
+    assert_eq!(servers[0].extensions, ["rs"]);
+    assert_eq!(servers[0].args, ["--no-log-buffering"]);
+    assert_eq!(
+        servers[0].env.get("RA_LOG").map(String::as_str),
+        Some("warn")
+    );
+    assert_eq!(servers[0].max_file_size, Some(2));
+    // 名字没写时用命令名。
+    assert_eq!(servers[1].name, "clangd");
+    // 缺命令、未知键各报告一处。
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    // 写回再读入不改变内容。
+    let (parsed, problems) = Config::parse(&config.to_json());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(parsed.lsp_servers, config.lsp_servers);
 }

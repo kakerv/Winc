@@ -46,8 +46,9 @@ impl App {
         // 主题以配置为准；配置中没有时参考环境变量 `WINC_THEME`（见 `forced_theme`）。
         let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
         let vim = (config.vim_enabled == Some(true)).then(Box::default);
+        let lsp = winc_lsp::Host::new(winc_lsp::LspSettings::from_config(&config));
 
-        Self {
+        let mut app = Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
             run: terminal::run::RunConfigs::default(),
@@ -212,6 +213,8 @@ impl App {
             setup: Default::default(),
             settings: SettingsState::default(),
             format: FormatState::new(formatter()),
+            lsp,
+            completion: editor::completion::Completions::default(),
             git: {
                 let mut git = git::GitState::default();
                 git.commit.set_compact(compact);
@@ -250,7 +253,14 @@ impl App {
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
             },
+        };
+        // 语言服务器的会话线程收到应答后经事件循环唤醒本窗口（测试中没有事件循环，结果靠轮询收取）。
+        if let Some(proxy) = app.link.proxy.clone() {
+            app.lsp.set_wake(std::sync::Arc::new(move || {
+                let _ = proxy.send_event(UserEvent::LspCompletion);
+            }));
         }
+        app
     }
 
     /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`

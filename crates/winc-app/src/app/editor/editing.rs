@@ -703,13 +703,41 @@ impl App {
         // Vim 的插入模式记录执行的输入，供次数与点重复重放。
         let input = self.vim_input(&command);
         let history = matches!(command, Command::Undo | Command::Redo);
+        // 本次命令插入的最后一个字符（打字时触发补全）。
+        let typed = match &command {
+            Command::Insert(text) => text.chars().last(),
+            _ => None,
+        };
         let Some(doc) = self.editor.active_mut() else {
             return;
         };
         let revision = doc.revision;
         doc.execute(command, page, tab_width);
+        let changed = doc.revision != revision;
+        let doc_id = doc.id;
+        let caret = doc.selection.head;
         if let Some(input) = input {
             self.vim_typed(input);
+        }
+
+        // 文本变化交给语言服务器（已打开这份文档的会话）；输入触发补全。
+        if changed {
+            self.lsp_sync(doc_id);
+            self.completion_after_edit(doc_id);
+            if let Some(typed) = typed
+                && !matches!(typed, '\n' | '\r')
+                && self.completion_trigger(typed)
+            {
+                self.request_completion(Some(typed));
+            }
+        } else if self
+            .completion
+            .open
+            .as_ref()
+            .is_some_and(|open| open.doc != doc_id || open.offset != caret)
+        {
+            // 光标移开了：列表不再挂在原处。
+            self.close_completion();
         }
 
         // 行数变化可能改变行号的位数，因此需要重新布局行号栏。

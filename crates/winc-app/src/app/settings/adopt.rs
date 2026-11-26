@@ -113,6 +113,8 @@ impl App {
             self.settings_show_page(SettingsPage::Modules);
         }
         self.reload_run_configs();
+        // 语言服务器的设置可能变了：下一项设置变化后按新配置重启会话。
+        self.configure_lsp();
         if title_bar {
             self.sync_title_bar();
         }

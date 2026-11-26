@@ -542,8 +542,16 @@ impl App {
             // 光标在其他位置时不移动。
             let at_end = doc.selection.is_empty()
                 && doc.text().line_of(doc.selection.head) + 1 == doc.text().line_count();
+            let mut reloaded_uris = Vec::new();
             match doc.apply_reread(read) {
-                Ok(DiskChange::Reloaded) => report.reloaded.push(doc.name().into_owned()),
+                Ok(DiskChange::Reloaded) => {
+                    report.reloaded.push(doc.name().into_owned());
+                    // 文本被整个换掉：之前的增量不再成立，语言服务器按最新内容重新打开。
+                    doc.take_changes();
+                    if let Some(uri) = Self::lsp_uri(doc) {
+                        reloaded_uris.push(uri);
+                    }
+                }
                 Ok(DiskChange::Appended) => {
                     report.changed = true;
                     if at_end {
@@ -552,6 +560,9 @@ impl App {
                     }
                 }
                 _ => {}
+            }
+            for uri in reloaded_uris {
+                self.lsp.closed(&uri);
             }
         }
 

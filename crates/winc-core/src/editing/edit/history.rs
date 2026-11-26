@@ -220,6 +220,17 @@ impl History {
             first: transaction.first_offset(),
             selection: transaction.before,
             extra: transaction.extra_before.clone(),
+            // 撤销实际产生的修改（与事务中的修改互为逆操作，按应用顺序排列），供语言服务同步。
+            changes: transaction
+                .changes
+                .iter()
+                .rev()
+                .map(|change| Change {
+                    start: change.start,
+                    removed: change.inserted.clone(),
+                    inserted: change.removed.clone(),
+                })
+                .collect(),
         };
         self.undo_bytes -= transaction.bytes;
         self.redo.push(transaction);
@@ -240,6 +251,7 @@ impl History {
             selection: transaction.after,
             extra: transaction.extra_after.clone(),
             first: transaction.first_offset(),
+            changes: transaction.changes.clone(),
         };
         self.undo_bytes += transaction.bytes;
         self.undo.push(transaction);
@@ -265,7 +277,7 @@ fn heap(text: &String) -> usize {
     text.capacity().next_multiple_of(16)
 }
 
-/// 撤销或重做之后的状态：选区和修改涉及的最小位置。
+/// 撤销或重做之后的状态：选区、修改涉及的最小位置和实际发生的修改。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restored {
     /// 主选区。
@@ -274,6 +286,10 @@ pub struct Restored {
     pub extra: Vec<Selection>,
     /// 修改涉及的最小位置（`char` 偏移），从这一行起重新高亮。
     pub first: usize,
+    /// 实际发生的修改，按应用顺序排列；每处修改的起点基于前面各处修改后的文本。
+    ///
+    /// 语言服务器等外部读者据此同步文档内容。
+    pub changes: Vec<Change>,
 }
 
 /// 是否可以把 `next` 插入的文本追加到 `prev.inserted` 末尾：`next` 是纯插入，且紧接在 `prev`
